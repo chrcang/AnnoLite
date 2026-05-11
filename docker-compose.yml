@@ -1,0 +1,53 @@
+services:
+  backend:
+    build: ./backend
+    container_name: annolite-backend
+    # Backend is intentionally NOT exposed to host — only reachable via nginx reverse proxy.
+    # For local debugging, either:
+    #   1. Temporarily add:  ports: ["8000:8000"]
+    #   2. Or exec into the container:  docker compose exec backend python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/health').read())"
+    expose:
+      - "8000"
+    env_file:
+      - ./backend/.env
+    # JWT_SECRET_KEY must be set in ./backend/.env
+    volumes:
+      - backend-data:/app/data
+      - backend-logs:/app/logs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    container_name: annolite-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:80"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"
+    restart: unless-stopped
+
+volumes:
+  backend-data:
+  backend-logs:
